@@ -1,0 +1,41 @@
+{
+    "MicroPython.executeButton": [
+        {
+            "text": "▶",
+            "tooltip": "Run",
+            "alignment": "left",
+            "command": "extension.executeFile",
+            "priority": 3.5
+        }
+    ],
+    "MicroPython.syncButton": [
+        {
+            "text": "$(sync)",
+            "tooltip": "sync",
+            "alignment": "left",
+            "command": "extension.execute",
+            "priority": 4
+        }
+    ],
+    "files.associations": {
+        "*.m": "matlab",
+        "FT61F14x_IIC.C": "cpp",
+        "FT61F14x_IO.C": "cpp",
+        "FT61F14x_IO_INTERRUPT.C": "cpp",
+        "FT61F14x_TIM1_CAPTURE.C": "cpp",
+        "FT61F14x_TIM1_INTERRUPT.C": "cpp",
+        "FT61F14x_TIM4.C": "cpp",
+        "FT61F14x_TIM2_INTERRUPT.C": "cpp",
+        "FT61F14x_MSCK.C": "cpp",
+        "FT61F14x_UART.C": "cpp",
+        "FT61F14x_SLEEP.C": "cpp",
+        "FT61F14x_TIM1_PWM.C": "cpp",
+        "FT61F14x_EEPROM.C": "cpp",
+        "FT61F14x_WDT.C": "cpp",
+        "FT61F14x_ADC_sft.C": "cpp",
+        "FT61F14x_ADC_etr.C": "cpp",
+        "FT61F14x_ADC_multichannel.C": "cpp",
+        "FT61F14x_ADC_multichannel_2.C": "cpp",
+        "FT61F14x_TIM2_PWM.C": "cpp"
+    }
+}
