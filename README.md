@@ -1,5 +1,7 @@
 # OMO Firmware Workspace
 
+修改前请先阅读项目规则 [`AGENTS.md`](AGENTS.md)。
+
 ## Contents
 
 - `01_vendor/FMD/2026-08-21_package/`: Original FMD development package supplied for this project. It contains Windows installers; they have not been run.
