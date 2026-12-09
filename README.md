@@ -10,7 +10,8 @@
 - `02_hardware/source/`: Versioned hardware source used as the current firmware pin-map baseline.
 - `02_hardware/datasheets/`: Device datasheets matched against the current hardware export where an exact part number is available.
 - `02_hardware/datasheets/legacy_superseded/`: Historical datasheets retained for traceability; do not use as the current part reference without checking the active export.
-- `03_firmware/`: Firmware source, headers, build configuration and development notes.
+- `03_firmware/`: Firmware build scripts, reference source and development notes.
+- `OMO-SOURCECODE/OMO-QUIN/`: Current user-created FMDIDE project and flat OMO firmware modules.
 - `04_test/`: Bench and production test records.
 - `05_release/`: Approved firmware binaries and release records.
 
@@ -31,4 +32,4 @@ The FMD examples target the FT61F14x family. The supplied development package co
 5. Bench test plan and results for startup, USB/battery transitions, soft-off current, NTC fault cases, fan load, watchdog recovery and programming.
 6. Release record linking source revision, generated HEX, checksum, programming procedure and hardware revision.
 
-No OMO application firmware has been created in this preparation step.
+The current FMDIDE project is `OMO-SOURCECODE/OMO-QUIN/OMO-QUIN.prj`. Its entry point runs the application state machine and button handling through the board adapter layer. See `OMO-SOURCECODE/OMO-QUIN/PRODUCT_APPLICATION.md` for current behavior, hardware evidence and pending validation. The product entry has not been built with the FMD compiler or tested on hardware.

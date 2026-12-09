@@ -1,0 +1,21 @@
+# FMDIDE build outputs
+Objects/
+*.bin
+*.hex
+*.asm
+*.lpp
+*.map
+*.cof
+*.hxl
+*.sym
+*.cmf
+*.obj
+*.rlf
+*.sdb
+*.lst
+*.p1
+*.d
+*.pre
+
+# Editor / OS files
+.DS_Store
