@@ -20,6 +20,7 @@ void omo_button_init(omo_button_t *button, uint8_t initially_pressed)
     button->long_sent = initially_pressed ? 1u : 0u;
     button->short_press = 0;
     button->long_press = 0;
+    button->press_event = 0;
 }
 
 void omo_button_update(omo_button_t *button, uint8_t raw_pressed, uint16_t elapsed_ms)
@@ -29,6 +30,7 @@ void omo_button_update(omo_button_t *button, uint8_t raw_pressed, uint16_t elaps
 
     button->short_press = 0;
     button->long_press = 0;
+    button->press_event = 0;
 
     if (pressed != button->candidate_pressed) {
         button->candidate_pressed = pressed;
@@ -43,6 +45,7 @@ void omo_button_update(omo_button_t *button, uint8_t raw_pressed, uint16_t elaps
                 button->held_ms = 0;
                 button->long_sent = 0;
                 just_pressed = 1;
+                button->press_event = 1;
             } else {
                 if (!button->long_sent) {
                     button->short_press = 1;

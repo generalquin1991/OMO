@@ -2,16 +2,24 @@
 #define OMO_MENU_H
 
 /* Product application loop and diagnostics. */
-#define OMO_UART_BAUD_DIVISOR 104u /* FOSC=16MHz, baud approximately 9615. */
+#define OMO_LOG_LEVEL 3u /* ERROR/WARN/INFO; DEBUG/VERBOSE compiled out. */
+#define OMO_UART_BAUD_DIVISOR 26u /* 16MHz/(16*26) = 38462 baud, 38400 +0.16%. */
 #define OMO_UART_LOG_PERIOD_MS 1000u
 #define OMO_MAIN_LOOP_PERIOD_MS 10u
+#define OMO_TICK_US 125u /* TIM4 update period. */
+#define OMO_TICKS_PER_MS 8u
 #define OMO_ADC_SETTLE_US 100u
 #define OMO_ADC_MAX_COUNT 4095u
 #define OMO_ADC_VREF_MV 2000u
 #define OMO_ADC_VDD_CHANNEL 7u
 #define OMO_ADC_VDD_DIVISOR 4u
 #define OMO_ADC_VREF_SETTLE_US 450u
-#define OMO_ISENSE_MA_PER_MILLIVOLT 100u /* 10 mOhm shunt */
+#define OMO_ISENSE_MA_PER_MILLIVOLT 100u /* R23 10 mOhm low-side fan shunt. */
+#define OMO_ADC_ISENSE_CHANNEL 5u /* PC0/AN5 */
+#define OMO_ADC_ISENSE_VREF_MV 500u /* Internal 0.5V: ~12.2 mA per code. */
+#define OMO_ADC_ISENSE_VREF_SETTLE_US 250u /* Datasheet typical, 0.5V ref. */
+/* ISENSE: one conversion per main loop; moving average of the last N (<= 255). */
+#define OMO_ISENSE_AVG_SAMPLES 32u /* 32 x 10 ms = 320 ms window, 64 bytes RAM. */
 
 /* NTC channels are sampled for diagnostics; temperature policy is TBD. */
 #define OMO_NTC_DIAGNOSTIC_PERIOD_MS 1000u

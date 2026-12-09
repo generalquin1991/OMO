@@ -2,27 +2,19 @@
 #include "omo_board.h"
 #include "menu.h"
 
-static void delay_us(unsigned char time)
+static void delay_us(uint16_t time)
 {
-    unsigned char index;
+    uint16_t index;
 
     for (index = 0; index < time; index++) {
         NOP();
     }
 }
 
-static void delay_ms(unsigned char time)
-{
-    unsigned char index;
-
-    for (index = 0; index < time; index++) {
-        delay_us(197u);
-        delay_us(197u);
-        delay_us(197u);
-        delay_us(197u);
-        delay_us(197u);
-    }
-}
+/* Owned by the TIM4 ISR; main code reads it through the tick/time API. */
+static volatile uint16_t g_omo_tick;
+/* Cleared by any ADC read that changes channel/reference away from ISENSE. */
+static uint8_t g_omo_isense_ref_ready;
 
 static void set_charger_enabled(uint8_t enabled);
 
@@ -127,6 +119,7 @@ uint16_t omo_board_vdd_read_mv(void)
     uint32_t scaled_code;
     uint16_t adc_raw;
 
+    g_omo_isense_ref_ready = 0u;
     PCKEN |= 0B00000001;
     /* Right-aligned, FOSC/64, GND negative reference, internal positive ref. */
     ADCON1 = 0B11100100;
@@ -146,8 +139,46 @@ uint16_t omo_board_vdd_read_mv(void)
     return (uint16_t)((scaled_code + 2048u) / 4096u);
 }
 
+uint16_t omo_board_isense_sample_raw(void)
+{
+    /* R23 10 mOhm low-side fan shunt -> R22 1k / C12 100nF -> PC0/AN5. */
+    if (!g_omo_isense_ref_ready) {
+        PCKEN |= 0B00000001;
+        ADCON1 = 0B11100100; /* Right aligned, FOSC/64, GND negative, internal positive ref. */
+        ADCON2 = 0B00000000; /* Internal reference = 0.5V. */
+        ADCON0 = (OMO_ADC_ISENSE_CHANNEL << 4) | 0B00000001;
+        ADON = 1;
+        delay_us(OMO_ADC_ISENSE_VREF_SETTLE_US);
+        /* Discard the first conversion after a reference/channel switch. */
+        ADCON0 |= 0B00000010;
+        while (ADCON0 & 0B00000010) {
+            ;
+        }
+        g_omo_isense_ref_ready = 1u;
+    }
+    ADCON0 |= 0B00000010;
+    while (ADCON0 & 0B00000010) {
+        ;
+    }
+    return (uint16_t)(((uint16_t)ADRESH << 8) | ADRESL);
+}
+
+uint16_t omo_board_isense_raw_to_ma(uint32_t raw_sum, uint16_t count)
+{
+    uint32_t divisor;
+
+    if (count == 0u) {
+        return 0u;
+    }
+    /* mA = sum / count / 4096 * Vref_mV * mA_per_mV. */
+    divisor = 4096uL * count;
+    return (uint16_t)((raw_sum * (OMO_ADC_ISENSE_VREF_MV * OMO_ISENSE_MA_PER_MILLIVOLT) +
+                       divisor / 2u) / divisor);
+}
+
 uint16_t omo_board_adc_read_channel(uint8_t channel)
 {
+    g_omo_isense_ref_ready = 0u;
     PCKEN |= 0B00000001;
     ADCON1 = 0B11100101; /* 12-bit right aligned, FOSC/64, VDD/GND refs. */
     ADCON2 = 0;
@@ -215,7 +246,58 @@ void omo_board_keep_power(uint8_t keep_on)
     }
 }
 
-void omo_board_sample_delay(void)
+void omo_board_tick_init(void)
 {
-    delay_ms(OMO_MAIN_LOOP_PERIOD_MS);
+    /* FMD TIM4 example: system clock 16 MHz / 2^4, ARR 124 -> 125 us update. */
+    PCKEN |= 0B00001000;
+    TIM4CR1 = 0B00000101; /* System clock, update on overflow only, enabled. */
+    TIM4IER = 0B00000001;
+    TIM4SR = 0B00000000;
+    TIM4EGR = 0B00000000;
+    TIM4CNTR = 0;
+    TIM4PSCR = 0B00000100;
+    TIM4ARR = 124;
+    g_omo_tick = 0u;
+    INTCON |= 0B11000000; /* GIE and PEIE. */
+}
+
+void omo_board_tick_isr(void)
+{
+    if (T4UIE && T4UIF) {
+        T4UIF = 1; /* Write 1 to clear. */
+        g_omo_tick++;
+    }
+}
+
+uint16_t omo_board_tick_read(void)
+{
+    uint16_t tick;
+
+    T4UIE = 0;
+    tick = g_omo_tick;
+    T4UIE = 1;
+    return tick;
+}
+
+void omo_board_time_read(omo_board_time_t *time)
+{
+    T4UIE = 0;
+    time->tick = g_omo_tick;
+    time->sub_us = TIM4CNTR;
+    /* An overflow pending while T4UIE is off has not reached g_omo_tick yet. */
+    if (T4UIF) {
+        time->tick++;
+        time->sub_us = TIM4CNTR;
+    }
+    T4UIE = 1;
+}
+
+uint32_t omo_board_time_elapsed_us(const omo_board_time_t *from,
+                                   const omo_board_time_t *to)
+{
+    uint32_t elapsed;
+
+    elapsed = (uint32_t)(uint16_t)(to->tick - from->tick) * OMO_TICK_US;
+    elapsed += to->sub_us;
+    return elapsed - from->sub_us;
 }

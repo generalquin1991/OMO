@@ -1,5 +1,6 @@
 #include "SYSCFG.h"
 #include "omo_uart.h"
+#include "omo_log.h"
 #include "menu.h"
 
 void omo_uart_init(void)
@@ -64,4 +65,35 @@ void omo_uart_write_crlf(void)
 {
     omo_uart_write_byte('\r');
     omo_uart_write_byte('\n');
+}
+
+/* Log functions live with UART TX so FMD always links them; API is omo_log.h. */
+void omo_log_begin(uint8_t level, const char *tag)
+{
+    char level_ch;
+
+    if (level == OMO_LOG_ERROR) {
+        level_ch = 'E';
+    } else if (level == OMO_LOG_WARN) {
+        level_ch = 'W';
+    } else if (level == OMO_LOG_INFO) {
+        level_ch = 'I';
+    } else if (level == OMO_LOG_DEBUG) {
+        level_ch = 'D';
+    } else {
+        level_ch = 'V';
+    }
+
+    omo_uart_write_byte('[');
+    omo_uart_write_byte((uint8_t)level_ch);
+    omo_uart_write_byte('/');
+    omo_uart_write_text(tag);
+    omo_uart_write_text("] ");
+}
+
+void omo_log_write(uint8_t level, const char *tag, const char *message)
+{
+    omo_log_begin(level, tag);
+    omo_uart_write_text(message);
+    omo_uart_write_crlf();
 }

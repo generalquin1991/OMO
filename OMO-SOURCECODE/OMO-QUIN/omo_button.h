@@ -11,6 +11,7 @@ typedef struct {
     uint8_t long_sent;
     uint8_t short_press;
     uint8_t long_press;
+    uint8_t press_event; /* One update only, on debounced press. */
 } omo_button_t;
 
 /* A button already held at MCU startup is ignored until it is released. */
