@@ -13,11 +13,11 @@
 #define OMO_ADC_VREF_MV 2000u
 #define OMO_ADC_VDD_CHANNEL 7u
 #define OMO_ADC_VDD_DIVISOR 4u
-#define OMO_ADC_VREF_SETTLE_US 450u
+#define OMO_ADC_VREF_SETTLE_US 1000u /* 2.0V ref: datasheet typical 450 us, ~2x margin. */
 #define OMO_ISENSE_MA_PER_MILLIVOLT 100u /* R23 10 mOhm low-side fan shunt. */
 #define OMO_ADC_ISENSE_CHANNEL 5u /* PC0/AN5 */
 #define OMO_ADC_ISENSE_VREF_MV 500u /* Internal 0.5V: ~12.2 mA per code. */
-#define OMO_ADC_ISENSE_VREF_SETTLE_US 250u /* Datasheet typical, 0.5V ref. */
+#define OMO_ADC_ISENSE_VREF_SETTLE_US 1000u /* 0.5V ref: datasheet typical 250 us, ~4x margin. */
 /* ISENSE: one conversion per main loop; moving average of the last N (<= 255). */
 #define OMO_ISENSE_AVG_SAMPLES 32u /* 32 x 10 ms = 320 ms window, 64 bytes RAM. */
 

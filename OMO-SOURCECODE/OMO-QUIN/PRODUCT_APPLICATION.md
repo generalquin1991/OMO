@@ -69,7 +69,8 @@ export is formally incorporated.
   Circuit (2026-12-09 netlist): fan MOSFET Q7 source -> R23 10 mOhm to GND;
   R22 1 kOhm + C12 100 nF to GND filter into PC0, no amplifier. So
   V_ISENSE = I_fan x 10 mOhm (1 mV = 100 mA). Firmware uses the internal 0.5 V
-  ADC reference (datasheet 0.492-0.508 V, 250 us settle), about 12.2 mA per
+  ADC reference (datasheet 0.492-0.508 V, 250 us typical settle; firmware
+  waits 1 ms after switching, as for the 2.0 V VDD reference), about 12.2 mA per
   code. One conversion per 10 ms loop feeds a moving average of the last
   `OMO_ISENSE_AVG_SAMPLES` (default 32, i.e. 320 ms); the reference re-settles
   only after the once-per-second NTC/VDD reads, and the first conversion after
