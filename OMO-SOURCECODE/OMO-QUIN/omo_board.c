@@ -121,25 +121,39 @@ void omo_board_fan_set_level(uint8_t level)
 #error "omo_board_isense_x8_to_ma scaling assumes a 0.5V reference and 100 mA/mV"
 #endif
 
-uint16_t omo_board_vdd_read_mv(void)
+static uint16_t adc_convert_once(void)
 {
-    uint16_t adc_raw;
-
-    g_omo_isense_ref_ready = 0u;
-    PCKEN |= 0B00000001;
-    /* Right-aligned, FOSC/64, GND negative reference, internal positive ref. */
-    ADCON1 = 0B11100100;
-    /* Internal reference = 2V; ADC channel 7 is VDD/4. */
-    ADCON2 = 0B01000000;
-    ADCON0 = (OMO_ADC_VDD_CHANNEL << 4) | 0B00000001;
-    ADON = 1;
-    delay_us(OMO_ADC_VREF_SETTLE_US);
     ADCON0 |= 0B00000010;
     while (ADCON0 & 0B00000010) {
         ;
     }
-    adc_raw = (uint16_t)(((uint16_t)ADRESH << 8) | ADRESL);
+    return (uint16_t)(((uint16_t)ADRESH << 8) | ADRESL);
+}
 
+/*
+ * ADCON1: right aligned, FOSC/64, GND negative ref; bit0 selects VDD (1) or
+ * internal (0) positive ref. ADCON2 bits 7:6 pick the internal ref level.
+ */
+static uint16_t adc_convert(uint8_t adcon1, uint8_t adcon2, uint8_t channel,
+                            uint16_t settle_us)
+{
+    g_omo_isense_ref_ready = 0u;
+    PCKEN |= 0B00000001;
+    ADCON1 = adcon1;
+    ADCON2 = adcon2;
+    ADCON0 = (channel << 4) | 0B00000001;
+    ADON = 1;
+    delay_us(settle_us);
+    return adc_convert_once();
+}
+
+uint16_t omo_board_vdd_read_mv(void)
+{
+    uint16_t adc_raw;
+
+    /* Internal 2V reference; ADC channel 7 is VDD/4. */
+    adc_raw = adc_convert(0B11100100, 0B01000000, OMO_ADC_VDD_CHANNEL,
+                          OMO_ADC_VREF_SETTLE_US);
     /* VDD = code / 4096 * 2V * 4 = code * 125/64 = 2*code - 3*code/64, rounded. */
     return (uint16_t)((adc_raw << 1) - (((adc_raw << 1) + adc_raw + 31u) >> 6));
 }
@@ -148,24 +162,12 @@ uint16_t omo_board_isense_sample_raw(void)
 {
     /* R23 10 mOhm low-side fan shunt -> R22 1k / C12 100nF -> PC0/AN5. */
     if (!g_omo_isense_ref_ready) {
-        PCKEN |= 0B00000001;
-        ADCON1 = 0B11100100; /* Right aligned, FOSC/64, GND negative, internal positive ref. */
-        ADCON2 = 0B00000000; /* Internal reference = 0.5V. */
-        ADCON0 = (OMO_ADC_ISENSE_CHANNEL << 4) | 0B00000001;
-        ADON = 1;
-        delay_us(OMO_ADC_ISENSE_VREF_SETTLE_US);
-        /* Discard the first conversion after a reference/channel switch. */
-        ADCON0 |= 0B00000010;
-        while (ADCON0 & 0B00000010) {
-            ;
-        }
+        /* Internal 0.5V reference; the first conversion after switching is discarded. */
+        (void)adc_convert(0B11100100, 0B00000000, OMO_ADC_ISENSE_CHANNEL,
+                          OMO_ADC_ISENSE_VREF_SETTLE_US);
         g_omo_isense_ref_ready = 1u;
     }
-    ADCON0 |= 0B00000010;
-    while (ADCON0 & 0B00000010) {
-        ;
-    }
-    return (uint16_t)(((uint16_t)ADRESH << 8) | ADRESL);
+    return adc_convert_once();
 }
 
 uint16_t omo_board_isense_x8_to_ma(uint16_t code_x8)
@@ -179,18 +181,7 @@ uint16_t omo_board_isense_x8_to_ma(uint16_t code_x8)
 
 uint16_t omo_board_adc_read_channel(uint8_t channel)
 {
-    g_omo_isense_ref_ready = 0u;
-    PCKEN |= 0B00000001;
-    ADCON1 = 0B11100101; /* 12-bit right aligned, FOSC/64, VDD/GND refs. */
-    ADCON2 = 0;
-    ADCON0 = (channel << 4) | 0B00000001; /* software trigger, ADC on */
-    ADON = 1;
-    delay_us(OMO_ADC_SETTLE_US);
-    ADCON0 |= 0B00000010;
-    while (ADCON0 & 0B00000010) {
-        ;
-    }
-    return (uint16_t)(((uint16_t)ADRESH << 8) | ADRESL);
+    return adc_convert(0B11100101, 0B00000000, channel, OMO_ADC_SETTLE_US); /* VDD/GND refs. */
 }
 
 void omo_board_ntc_bias_enable(void)

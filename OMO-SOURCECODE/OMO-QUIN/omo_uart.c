@@ -32,19 +32,45 @@ void omo_uart_write_text(const char *text)
     }
 }
 
+/* Decimal output by repeated subtraction: avoids the 16-bit divide/modulo library. */
+static uint8_t g_omo_uart_digit_started;
+
+static uint16_t write_digit(uint16_t value, uint16_t place)
+{
+    uint8_t digit = '0';
+
+    while (value >= place) {
+        value -= place;
+        digit++;
+    }
+    if (digit != '0' || g_omo_uart_digit_started) {
+        omo_uart_write_byte(digit);
+        g_omo_uart_digit_started = 1u;
+    }
+    return value;
+}
+
+static uint16_t write_upper_digits(uint16_t value)
+{
+    g_omo_uart_digit_started = 0u;
+    value = write_digit(value, 10000u);
+    value = write_digit(value, 1000u);
+    return write_digit(value, 100u);
+}
+
 void omo_uart_write_u16(uint16_t value)
 {
-    char digits[5];
-    uint8_t count = 0;
+    value = write_digit(write_upper_digits(value), 10u);
+    omo_uart_write_byte((uint8_t)('0' + value));
+}
 
-    do {
-        digits[count++] = (char)('0' + (value % 10u));
-        value /= 10u;
-    } while (value != 0u && count < 5u);
-
-    while (count != 0u) {
-        omo_uart_write_byte((uint8_t)digits[--count]);
-    }
+void omo_uart_write_u16_x10(uint16_t value_x10)
+{
+    value_x10 = write_upper_digits(value_x10);
+    g_omo_uart_digit_started = 1u;
+    value_x10 = write_digit(value_x10, 10u);
+    omo_uart_write_byte('.');
+    omo_uart_write_byte((uint8_t)('0' + value_x10));
 }
 
 void omo_uart_write_hex4(uint16_t value)
@@ -68,22 +94,8 @@ void omo_uart_write_crlf(void)
 }
 
 /* Log functions live with UART TX so FMD always links them; API is omo_log.h. */
-void omo_log_begin(uint8_t level, const char *tag)
+void omo_log_begin(char level_ch, const char *tag)
 {
-    char level_ch;
-
-    if (level == OMO_LOG_ERROR) {
-        level_ch = 'E';
-    } else if (level == OMO_LOG_WARN) {
-        level_ch = 'W';
-    } else if (level == OMO_LOG_INFO) {
-        level_ch = 'I';
-    } else if (level == OMO_LOG_DEBUG) {
-        level_ch = 'D';
-    } else {
-        level_ch = 'V';
-    }
-
     omo_uart_write_byte('[');
     omo_uart_write_byte((uint8_t)level_ch);
     omo_uart_write_byte('/');
@@ -91,9 +103,9 @@ void omo_log_begin(uint8_t level, const char *tag)
     omo_uart_write_text("] ");
 }
 
-void omo_log_write(uint8_t level, const char *tag, const char *message)
+void omo_log_write(char level_ch, const char *tag, const char *message)
 {
-    omo_log_begin(level, tag);
+    omo_log_begin(level_ch, tag);
     omo_uart_write_text(message);
     omo_uart_write_crlf();
 }

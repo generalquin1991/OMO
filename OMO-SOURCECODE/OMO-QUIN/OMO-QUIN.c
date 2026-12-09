@@ -78,7 +78,10 @@ static uint16_t g_omo_fan_current_adc_x10;
 static uint16_t g_omo_fan_current_max_ma;
 /* ISENSE moving average: last OMO_ISENSE_AVG_SAMPLES loop samples. */
 static uint16_t g_omo_isense_window[OMO_ISENSE_AVG_SAMPLES];
-static uint32_t g_omo_isense_sum;
+#if OMO_ISENSE_AVG_SHIFT < 3u || OMO_ISENSE_AVG_SHIFT > 4u
+#error "ISENSE average needs 3 fraction bits and a 16-bit sum"
+#endif
+static uint16_t g_omo_isense_sum;
 static uint8_t g_omo_isense_index;
 /* Highest single sample since the previous status line. */
 static uint16_t g_omo_isense_max_raw;
@@ -91,7 +94,7 @@ static void isense_prefill(uint16_t raw)
     for (index = 0u; index < OMO_ISENSE_AVG_SAMPLES; index++) {
         g_omo_isense_window[index] = raw;
     }
-    g_omo_isense_sum = (uint32_t)raw << OMO_ISENSE_AVG_SHIFT;
+    g_omo_isense_sum = raw << OMO_ISENSE_AVG_SHIFT;
     g_omo_isense_index = 0u;
     g_omo_isense_max_raw = raw;
 }
@@ -113,14 +116,11 @@ static void isense_push(uint16_t raw)
 static void isense_update_display(void)
 {
     uint16_t mean_x8;
-    uint16_t fraction;
 
-    mean_x8 = (uint16_t)(g_omo_isense_sum >> (OMO_ISENSE_AVG_SHIFT - 3u));
+    mean_x8 = g_omo_isense_sum >> (OMO_ISENSE_AVG_SHIFT - 3u);
     g_omo_fan_current_ma = omo_board_isense_x8_to_ma(mean_x8);
-    /* Mean code to 0.1: integer part, then the 3 fraction bits times 10 / 8. */
-    fraction = mean_x8 & 7u;
-    g_omo_fan_current_adc_x10 = (uint16_t)((((mean_x8 >> 3) << 3) + ((mean_x8 >> 3) << 1)) +
-                                           (((fraction << 3) + (fraction << 1)) >> 3));
+    /* Mean code in 0.1 steps: x8 * 10 / 8 = x8 + x8 / 4. */
+    g_omo_fan_current_adc_x10 = mean_x8 + (mean_x8 >> 2);
     g_omo_fan_current_max_ma = omo_board_isense_x8_to_ma(g_omo_isense_max_raw << 3);
     g_omo_isense_max_raw = 0u;
 }
@@ -129,6 +129,9 @@ static omo_board_time_t g_omo_step_start;
 static uint16_t g_omo_ntc_sample_elapsed_ms;
 static uint8_t g_omo_ntc_bias_on;
 static uint16_t g_omo_stat_elapsed_ms;
+#if OMO_UART_LOG_PERIOD_MS != 1000u
+#error "cpu= and loop= read busy ms and loop count directly from a 1000 ms window"
+#endif
 static uint16_t g_omo_stat_loops;
 static uint16_t g_omo_stat_busy_ms;
 static uint16_t g_omo_stat_busy_rem_us; /* 0..999, carried into busy_ms. */
@@ -162,30 +165,6 @@ static uint8_t fan_percent(uint8_t level)
         return OMO_FAN_LOW_PERCENT;
     }
     return OMO_FAN_HIGH_PERCENT;
-}
-
-/* floor(num * 1000 / den) without 32-bit math; requires den <= 6553. */
-static uint16_t ratio_permille(uint16_t num, uint16_t den)
-{
-    uint16_t result;
-    uint8_t place;
-
-    if (den == 0u) {
-        return 0u;
-    }
-    if (num >= den) {
-        return 1000u;
-    }
-    result = 0u;
-    for (place = 0u; place < 3u; place++) {
-        num = (num << 3) + (num << 1);
-        result = (result << 3) + (result << 1);
-        while (num >= den) {
-            num -= den;
-            result++;
-        }
-    }
-    return result;
 }
 
 static void log_field(const char *name, uint16_t value)
@@ -224,7 +203,7 @@ static const char *charger_name(uint8_t charging, uint8_t full)
 
 static void log_change(const char *tag, const char *from, const char *to)
 {
-    omo_log_begin(OMO_LOG_INFO, tag);
+    omo_log_begin('I', tag);
     omo_uart_write_text(from);
     omo_uart_write_text(" -> ");
     omo_uart_write_text(to);
@@ -259,7 +238,7 @@ static uint8_t power_source_letter(void)
 static void log_status(uint8_t with_perf, uint16_t loops_per_s,
                        uint16_t cpu_permille)
 {
-    omo_log_begin(OMO_LOG_INFO, "STAT");
+    omo_log_begin('I', "STAT");
     omo_uart_write_text("state=");
     omo_uart_write_byte(power_source_letter());
     omo_uart_write_text(" usb=");
@@ -269,8 +248,8 @@ static void log_status(uint8_t with_perf, uint16_t loops_per_s,
     log_field(" fan=", fan_percent(g_omo_output.fan_level));
     omo_uart_write_byte('%');
     log_field(" fan_current=", g_omo_fan_current_ma);
-    log_field("mA(adc=", g_omo_fan_current_adc_x10 / 10u);
-    log_field(".", g_omo_fan_current_adc_x10 % 10u);
+    omo_uart_write_text("mA(adc=");
+    omo_uart_write_u16_x10(g_omo_fan_current_adc_x10);
     log_field(") imax=", g_omo_fan_current_max_ma);
     omo_uart_write_text("mA");
     omo_uart_write_text(" chg=");
@@ -283,8 +262,8 @@ static void log_status(uint8_t with_perf, uint16_t loops_per_s,
     log_field(" ntc3=", g_omo_ntc_raw[2]);
     if (with_perf) {
         log_field(" loop=", loops_per_s);
-        log_field("/s cpu=", cpu_permille / 10u);
-        log_field(".", cpu_permille % 10u);
+        omo_uart_write_text("/s cpu=");
+        omo_uart_write_u16_x10(cpu_permille);
         omo_uart_write_byte('%');
     }
     omo_uart_write_crlf();
@@ -419,7 +398,7 @@ static void application_step(uint16_t elapsed_ms)
 
     omo_app_step(&g_omo_app, &g_omo_input, &g_omo_output);
     if (g_omo_output.power_state != g_omo_prev_power_state) {
-        omo_log_begin(OMO_LOG_INFO, "APP");
+        omo_log_begin('I', "APP");
         omo_uart_write_text("state ");
         omo_uart_write_text(power_state_name(g_omo_prev_power_state));
         omo_uart_write_text(" -> ");
@@ -428,7 +407,7 @@ static void application_step(uint16_t elapsed_ms)
         g_omo_prev_power_state = g_omo_output.power_state;
     }
     if (g_omo_output.fan_level != g_omo_prev_fan_level) {
-        omo_log_begin(OMO_LOG_INFO, "FAN");
+        omo_log_begin('I', "FAN");
         log_field("", fan_percent(g_omo_prev_fan_level));
         log_field("% -> ", fan_percent(g_omo_output.fan_level));
         omo_uart_write_byte('%');
@@ -458,14 +437,19 @@ static void application_step(uint16_t elapsed_ms)
         uint16_t cpu_permille;
         uint16_t loops_per_s;
 
-        /* Busy share in 0.1% units, and loops per second, over the window. */
-        cpu_permille = ratio_permille(g_omo_stat_busy_ms, g_omo_stat_elapsed_ms);
-        loops_per_s = ratio_permille(g_omo_stat_loops, g_omo_stat_elapsed_ms);
+        /*
+         * Fixed 1000 ms windows: the overshoot is carried into the next window,
+         * so busy ms is the busy share in 0.1% units and loops is per second.
+         */
+        g_omo_stat_elapsed_ms -= OMO_UART_LOG_PERIOD_MS;
+        cpu_permille = g_omo_stat_busy_ms;
+        if (cpu_permille > 1000u) {
+            cpu_permille = 1000u;
+        }
+        loops_per_s = g_omo_stat_loops;
         isense_update_display();
-        g_omo_stat_elapsed_ms = 0u;
         g_omo_stat_loops = 0u;
         g_omo_stat_busy_ms = 0u;
-        g_omo_stat_busy_rem_us = 0u;
         log_status(1u, loops_per_s, cpu_permille);
     }
 }

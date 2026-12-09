@@ -19,8 +19,8 @@
 #define OMO_ADC_ISENSE_VREF_MV 500u /* Internal 0.5V: ~12.2 mA per code. */
 #define OMO_ADC_ISENSE_VREF_SETTLE_US 1000u /* 0.5V ref: datasheet typical 250 us, ~4x margin. */
 /* ISENSE: one conversion per main loop; moving average of the last 2^SHIFT. */
-#define OMO_ISENSE_AVG_SHIFT 5u /* 3..7: the average is taken by shifting, not dividing. */
-#define OMO_ISENSE_AVG_SAMPLES (1u << OMO_ISENSE_AVG_SHIFT) /* 32 x 10 ms = 320 ms, 64 B RAM. */
+#define OMO_ISENSE_AVG_SHIFT 4u /* 3..4: 16 x 4095 keeps the sum in 16 bits. */
+#define OMO_ISENSE_AVG_SAMPLES (1u << OMO_ISENSE_AVG_SHIFT) /* 16 x 10 ms = 160 ms, 32 B RAM. */
 
 /* NTC channels are sampled for diagnostics; temperature policy is TBD. */
 #define OMO_NTC_DIAGNOSTIC_PERIOD_MS 1000u

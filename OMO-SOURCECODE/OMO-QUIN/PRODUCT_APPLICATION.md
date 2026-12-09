@@ -19,9 +19,12 @@ application state and button filter, then repeatedly:
    units. Step start/end are timestamped with the TIM4 tick plus its 1 us
    counter (TIM4CNTR), so steps shorter than a tick are counted. Time spent
    inside the TIM4 interrupt itself is not counted. Busy time is accumulated
-   in whole ms (remainder carried in us) and divided by the window with a
-   16-bit digit loop; the firmware has no 32-bit multiply/divide. A single
-   step longer than 511 ticks (about 63.9 ms) is counted as 65.5 ms.
+   in whole ms (remainder carried in us). Status windows are a fixed 1000 ms
+   with the overshoot carried into the next window, so `cpu` is busy ms / 10
+   and `loop` is the loop count; a single window can be off by a few percent,
+   the long-run average is exact. No 32-bit or 16-bit multiply/divide library
+   is used (decimal output uses repeated subtraction). A single step longer
+   than 511 ticks (about 63.9 ms) is counted as 65.5 ms.
 
 UART is 38400 baud nominal, 8N1, TX only. Datasheet baud = Fmaster/(16*divisor)
 with integer divisors only; 16 MHz and divisor 26 gives 38462 baud (+0.16%).
@@ -92,8 +95,8 @@ export is formally incorporated.
   ADC reference (datasheet 0.492-0.508 V, 250 us typical settle; firmware
   waits 1 ms after switching, as for the 2.0 V VDD reference), about 12.2 mA per
   code. One conversion per 10 ms loop feeds a moving average of the last
-  `OMO_ISENSE_AVG_SAMPLES` = 2^`OMO_ISENSE_AVG_SHIFT` (default 32, i.e.
-  320 ms); the window is pre-filled with the first sample at boot so the mean
+  `OMO_ISENSE_AVG_SAMPLES` = 2^`OMO_ISENSE_AVG_SHIFT` (default 16, i.e.
+  160 ms, so the sum fits 16 bits); the window is pre-filled with the first sample at boot so the mean
   is always a shift. Code-to-mA uses x * (1 + 1/2 + 1/32 - 1/256), +0.1%
   versus the exact 50000/32768. The reference re-settles
   only after the once-per-second NTC/VDD reads, and the first conversion after
