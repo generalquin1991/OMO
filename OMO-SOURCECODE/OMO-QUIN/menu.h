@@ -18,11 +18,14 @@
 #define OMO_ADC_ISENSE_CHANNEL 5u /* PC0/AN5 */
 #define OMO_ADC_ISENSE_VREF_MV 500u /* Internal 0.5V: ~12.2 mA per code. */
 #define OMO_ADC_ISENSE_VREF_SETTLE_US 1000u /* 0.5V ref: datasheet typical 250 us, ~4x margin. */
-/* ISENSE: one conversion per main loop; moving average of the last N (<= 255). */
-#define OMO_ISENSE_AVG_SAMPLES 32u /* 32 x 10 ms = 320 ms window, 64 bytes RAM. */
+/* ISENSE: one conversion per main loop; moving average of the last 2^SHIFT. */
+#define OMO_ISENSE_AVG_SHIFT 5u /* 3..7: the average is taken by shifting, not dividing. */
+#define OMO_ISENSE_AVG_SAMPLES (1u << OMO_ISENSE_AVG_SHIFT) /* 32 x 10 ms = 320 ms, 64 B RAM. */
 
 /* NTC channels are sampled for diagnostics; temperature policy is TBD. */
 #define OMO_NTC_DIAGNOSTIC_PERIOD_MS 1000u
+/* Raw at or above this on all three NTCs = no battery pack (open pin, full scale). */
+#define OMO_NTC_OPEN_RAW 4090u
 
 /* Open-loop fan command: stop, low, high. Values are compare percentages. */
 #define OMO_FAN_PWM_PERIOD_TICKS 1000u

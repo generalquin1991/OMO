@@ -114,9 +114,15 @@ void omo_board_fan_set_level(uint8_t level)
     TIM2CCR1L = compare & 0x00FFu;
 }
 
+#if OMO_ADC_VREF_MV != 2000u || OMO_ADC_VDD_DIVISOR != 4u
+#error "omo_board_vdd_read_mv scaling assumes a 2.0V reference and VDD/4"
+#endif
+#if OMO_ADC_ISENSE_VREF_MV != 500u || OMO_ISENSE_MA_PER_MILLIVOLT != 100u
+#error "omo_board_isense_x8_to_ma scaling assumes a 0.5V reference and 100 mA/mV"
+#endif
+
 uint16_t omo_board_vdd_read_mv(void)
 {
-    uint32_t scaled_code;
     uint16_t adc_raw;
 
     g_omo_isense_ref_ready = 0u;
@@ -134,9 +140,8 @@ uint16_t omo_board_vdd_read_mv(void)
     }
     adc_raw = (uint16_t)(((uint16_t)ADRESH << 8) | ADRESL);
 
-    /* VDD = (ADC code / 4096) * 2V * 4. */
-    scaled_code = (uint32_t)adc_raw * OMO_ADC_VREF_MV * OMO_ADC_VDD_DIVISOR;
-    return (uint16_t)((scaled_code + 2048u) / 4096u);
+    /* VDD = code / 4096 * 2V * 4 = code * 125/64 = 2*code - 3*code/64, rounded. */
+    return (uint16_t)((adc_raw << 1) - (((adc_raw << 1) + adc_raw + 31u) >> 6));
 }
 
 uint16_t omo_board_isense_sample_raw(void)
@@ -163,17 +168,13 @@ uint16_t omo_board_isense_sample_raw(void)
     return (uint16_t)(((uint16_t)ADRESH << 8) | ADRESL);
 }
 
-uint16_t omo_board_isense_raw_to_ma(uint32_t raw_sum, uint16_t count)
+uint16_t omo_board_isense_x8_to_ma(uint16_t code_x8)
 {
-    uint32_t divisor;
-
-    if (count == 0u) {
-        return 0u;
-    }
-    /* mA = sum / count / 4096 * Vref_mV * mA_per_mV. */
-    divisor = 4096uL * count;
-    return (uint16_t)((raw_sum * (OMO_ADC_ISENSE_VREF_MV * OMO_ISENSE_MA_PER_MILLIVOLT) +
-                       divisor / 2u) / divisor);
+    /*
+     * mA = code / 4096 * 500 mV * 100 mA/mV = code_x8 * 1.52588.
+     * 1 + 1/2 + 1/32 - 1/256 = 1.52734 (+0.1%); max 32760 -> 50036 fits.
+     */
+    return (uint16_t)(code_x8 + (code_x8 >> 1) + (code_x8 >> 5) - (code_x8 >> 8));
 }
 
 uint16_t omo_board_adc_read_channel(uint8_t channel)
@@ -292,12 +293,15 @@ void omo_board_time_read(omo_board_time_t *time)
     T4UIE = 1;
 }
 
-uint32_t omo_board_time_elapsed_us(const omo_board_time_t *from,
+uint16_t omo_board_time_elapsed_us(const omo_board_time_t *from,
                                    const omo_board_time_t *to)
 {
-    uint32_t elapsed;
+    uint16_t ticks;
 
-    elapsed = (uint32_t)(uint16_t)(to->tick - from->tick) * OMO_TICK_US;
-    elapsed += to->sub_us;
-    return elapsed - from->sub_us;
+    ticks = (uint16_t)(to->tick - from->tick);
+    if (ticks > OMO_TIME_ELAPSED_MAX_TICKS) {
+        return 0xFFFFu;
+    }
+    /* ticks * 125 = ticks * 128 - ticks * 2 - ticks. */
+    return (uint16_t)((ticks << 7) - (ticks << 1) - ticks + to->sub_us - from->sub_us);
 }

@@ -18,7 +18,10 @@ application state and button filter, then repeatedly:
    CPU load is the measured step time over the 1 s status window, in 0.1%
    units. Step start/end are timestamped with the TIM4 tick plus its 1 us
    counter (TIM4CNTR), so steps shorter than a tick are counted. Time spent
-   inside the TIM4 interrupt itself is not counted.
+   inside the TIM4 interrupt itself is not counted. Busy time is accumulated
+   in whole ms (remainder carried in us) and divided by the window with a
+   16-bit digit loop; the firmware has no 32-bit multiply/divide. A single
+   step longer than 511 ticks (about 63.9 ms) is counted as 65.5 ms.
 
 UART is 38400 baud nominal, 8N1, TX only. Datasheet baud = Fmaster/(16*divisor)
 with integer divisors only; 16 MHz and divisor 26 gives 38462 baud (+0.16%).
@@ -27,11 +30,21 @@ routes to H5.5; connect a 3.3 V-compatible USB-UART RX and common ground at H5.1
 RX is disabled because PA7 is committed to NTC_COM_ANA. Logs use the
 `[L/TAG] message` format (`OMO_LOG*` in `omo_log.h`, level set in `menu.h`).
 Events carry their values, e.g. `[I/USB] absent -> present`,
-`[I/APP] state RUN_USB -> SHUTDOWN`, `[I/FAN] 0% -> 80%`, `[I/CHARGER] idle -> charging`.
+`[I/APP] state RUN_USB -> SHUTDOWN`, `[I/FAN] 0% -> 80%`, `[I/CHARGER] no -> yes`.
 The status line uses words for on/off signals and decimal numbers:
-`[I/STAT] state=RUN_USB usb=present button=released fan=80% charger=full vdd=4881mV ntc1=4095 ntc2=4095 ntc3=4095 loop=97/s cpu=4%`
-Charger text comes straight from CHRG# (charging) and STDBY# (full); `idle` means
-neither is asserted, `charging+full` means both read asserted.
+`[I/STAT] state=U usb=present button=released fan=80% fan_current=113mA(adc=9.2) imax=452mA chg=done vdd=4881mV ntc1=4095 ntc2=4095 ntc3=4095 loop=97/s cpu=7.9%`
+`chg` comes straight from CHRG# and STDBY#: `yes` = CHRG# asserted (charging),
+`done` = STDBY# asserted (full), `no` = neither, `fault` = both read asserted.
+What the MSTP4056H means by both asserted is TBD (datasheet not checked);
+`fault` is a label only and triggers no action.
+`state` is the power source, display only: `U` = USB present, `B` = no USB
+and a battery pack present, `N` = neither (most likely programmer power on
+H5.4 VSYS_SW). A pack counts as present when any NTC raw value is below
+`OMO_NTC_OPEN_RAW` (4090): H1/H2/H3 pin 2 is pulled up by 10k from
+NTC_COM_ANA (VSYS_SW via Q1), so an empty socket reads full scale. Limits:
+an NTC colder than its curve allows, or a pack whose IP3036A protection has
+opened VBAT-, also reads near full scale and shows `N`. The NTC part value is
+not confirmed. App state names (BOOT/RUN_USB/...) remain in `[I/APP]` events.
 (NTC values are raw 12-bit ADC counts). TX is polled, so a full status line
 blocks the step for about 30 ms at 38400 baud; this shows up in `cpu`.
 
@@ -72,10 +85,13 @@ export is formally incorporated.
   ADC reference (datasheet 0.492-0.508 V, 250 us typical settle; firmware
   waits 1 ms after switching, as for the 2.0 V VDD reference), about 12.2 mA per
   code. One conversion per 10 ms loop feeds a moving average of the last
-  `OMO_ISENSE_AVG_SAMPLES` (default 32, i.e. 320 ms); the reference re-settles
+  `OMO_ISENSE_AVG_SAMPLES` = 2^`OMO_ISENSE_AVG_SHIFT` (default 32, i.e.
+  320 ms); the window is pre-filled with the first sample at boot so the mean
+  is always a shift. Code-to-mA uses x * (1 + 1/2 + 1/32 - 1/256), +0.1%
+  versus the exact 50000/32768. The reference re-settles
   only after the once-per-second NTC/VDD reads, and the first conversion after
   re-settling is discarded. Reported as `fan_current=...mA(adc=x.y)` (moving
-  average, adc is the mean code) and `fan_current_max` (highest single sample
+  average, adc is the mean code) and `imax` (highest single sample
   since the previous status line). ADC offset (datasheet +/-3 LSB typ., about
   +/-37 mA) is not calibrated; overcurrent thresholds and action are TBD.
   Open item (bench log 2026-12-10): with the fan off (Q7 off), isolated single
