@@ -4,7 +4,6 @@
 #include <stdint.h>
 
 #define OMO_NTC_COUNT 3u
-#define OMO_NTC_SAMPLE_PERIOD_MS 1000u
 
 typedef struct {
     uint8_t valid[OMO_NTC_COUNT];

@@ -64,8 +64,10 @@ void omo_app_step(omo_app_t *app, const omo_app_input_t *input,
         if (input->usb_present) {
             app->power_state = OMO_POWER_RUN_USB;
             app->idle_ms = 0;
-        } else {
+        } else if (input->button_long_press) {
+            app->power_state = OMO_POWER_RUN_BATTERY;
             app->fan_level = 0;
+            app->idle_ms = 0;
         }
         publish_output(app, output);
         return;
