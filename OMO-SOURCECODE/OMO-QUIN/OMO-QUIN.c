@@ -127,6 +127,7 @@ static void isense_update_display(void)
 static uint16_t g_omo_loop_start_tick;
 static omo_board_time_t g_omo_step_start;
 static uint16_t g_omo_ntc_sample_elapsed_ms;
+static uint8_t g_omo_ntc_bias_on;
 static uint16_t g_omo_stat_elapsed_ms;
 static uint16_t g_omo_stat_loops;
 static uint16_t g_omo_stat_busy_ms;
@@ -316,6 +317,12 @@ static void application_init(void)
     g_omo_input.ntc_sample_ready = 0u;
     omo_app_step(&g_omo_app, &g_omo_input, &g_omo_output);
 
+    omo_board_ntc_bias_enable();
+    g_omo_loop_start_tick = omo_board_tick_read();
+    while ((uint16_t)(omo_board_tick_read() - g_omo_loop_start_tick) <
+           (uint16_t)(OMO_MAIN_LOOP_PERIOD_MS * OMO_TICKS_PER_MS)) {
+        ;
+    }
     omo_board_ntc_read_raw(g_omo_ntc_raw);
     g_omo_vdd_mv = omo_board_vdd_read_mv();
     isense_prefill(omo_board_isense_sample_raw());
@@ -396,11 +403,16 @@ static void application_step(uint16_t elapsed_ms)
     g_omo_input.elapsed_ms = elapsed_ms;
 
     /* Raw NTC diagnostics only; temperature conversion and charge policy TBD. */
+    /* Bias on one loop (>= 10 ms, 10 RC) before the read, then off again. */
     g_omo_ntc_sample_elapsed_ms += elapsed_ms;
-    if (g_omo_ntc_sample_elapsed_ms >= OMO_NTC_DIAGNOSTIC_PERIOD_MS) {
+    if (g_omo_ntc_bias_on) {
         omo_board_ntc_read_raw(g_omo_ntc_raw);
         g_omo_vdd_mv = omo_board_vdd_read_mv();
+        g_omo_ntc_bias_on = 0u;
         g_omo_ntc_sample_elapsed_ms = 0u;
+    } else if (g_omo_ntc_sample_elapsed_ms >= OMO_NTC_DIAGNOSTIC_PERIOD_MS) {
+        omo_board_ntc_bias_enable();
+        g_omo_ntc_bias_on = 1u;
     }
     /* One conversion per loop spreads samples over fan ripple and PWM phase. */
     isense_push(omo_board_isense_sample_raw());

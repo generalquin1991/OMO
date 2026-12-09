@@ -77,6 +77,13 @@ export is formally incorporated.
 - `NTC_EN`: PB5 drives Q1 gate; Q1 is P-channel with source VSYS_SW and drain
   NTC_COM_ANA. Low enables the shared analog bias path. The firmware samples
   NTC1/2/3 as AN0/AN2/AN1 on PB1/PA4/PA3 and the common node as AN4 on PA7.
+  Each NTC input has R7/R8/R9 10k pull-up and C13/C14/C15 100 nF (tau 1 ms).
+  Firmware enables NTC_EN one main loop (>= 10 ms) before reading and turns
+  it off after the read. Earlier firmware read about 0.1 ms after enabling;
+  the 2026-12-10 log showed NTC1 < NTC2 < NTC3 jumping by hundreds of codes
+  (still charging), which made the U/B/N battery check flip between B and N.
+  NTC_COM_ANA also reaches U2.1 through R32 2k; the U2.1 function and the
+  effect of the longer bias pulse on the charger are not confirmed.
 - `ISENSE`: PC0/AN5. The FT61F145 datasheet requires TRISC.0 input and the
   ANSELA AN5 bit set. MCLRB must be disabled in the FMDIDE config words.
   Circuit (2026-12-09 netlist): fan MOSFET Q7 source -> R23 10 mOhm to GND;

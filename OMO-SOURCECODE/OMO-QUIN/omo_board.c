@@ -193,10 +193,14 @@ uint16_t omo_board_adc_read_channel(uint8_t channel)
     return (uint16_t)(((uint16_t)ADRESH << 8) | ADRESL);
 }
 
-void omo_board_ntc_read_raw(uint16_t raw[3])
+void omo_board_ntc_bias_enable(void)
 {
     /* Q1 is P-channel: pull NTC_EN low to connect VSYS_SW to NTC_COM_ANA. */
     PORTB &= 0B11011111;
+}
+
+void omo_board_ntc_read_raw(uint16_t raw[3])
+{
     raw[0] = omo_board_adc_read_channel(0u); /* NTC1 / PB1 / AN0 */
     raw[1] = omo_board_adc_read_channel(2u); /* NTC2 / PA4 / AN2 */
     raw[2] = omo_board_adc_read_channel(1u); /* NTC3 / PA3 / AN1 */
