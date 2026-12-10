@@ -26,7 +26,8 @@ void omo_button_init(uint8_t initially_pressed)
     g_held_ms = 0u;
     g_stable_pressed = initially_pressed ? 1u : 0u;
     g_candidate_pressed = g_stable_pressed;
-    g_long_sent = initially_pressed ? 1u : 0u;
+    /* A button held as the MCU powers up must still be timed for long-press boot. */
+    g_long_sent = 0u;
     g_short_press = 0u;
     g_long_press = 0u;
     g_press_event = 0u;

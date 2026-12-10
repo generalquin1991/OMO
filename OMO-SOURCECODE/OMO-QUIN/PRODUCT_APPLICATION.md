@@ -117,8 +117,11 @@ export is formally incorporated.
 - Button/app behavior currently reused from the existing modules: 100 ms
   debounce, 3 s long press, short press cycles stop/low/high, battery-mode long
   press requests shutdown, USB-mode long press stops the fan, and 10 s idle
-  requests shutdown. In software shutdown, a short press wakes into battery run
-  mode at the low fan setting; a 3 s long press wakes with the fan stopped.
+  requests shutdown. On battery startup, the power hold remains asserted while
+  the button is held; releasing before 3 s returns to shutdown, and a 3 s long
+  press starts battery mode with the fan stopped. In software shutdown, short
+  presses are ignored and a 3 s long press wakes into battery run mode. USB
+  presence starts or wakes into USB run mode.
   These timings/actions remain provisional pending product approval.
 - Fan PWM is open-loop at configured compare percentages 0/80/100. RPM is not
   inferred or closed-loop controlled.

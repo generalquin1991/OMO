@@ -280,7 +280,7 @@ static void application_init(void)
     OMO_LOGI("APP", "boot");
     omo_app_init();
 
-    /* Ignore any button already held during power-up until it is released. */
+    /* Time a button held through power-up for long-press battery boot. */
     omo_button_init(omo_board_button_pressed());
     g_omo_prev_button_pressed = omo_button_stable_pressed();
     initial_usb_present = omo_board_usb_present();

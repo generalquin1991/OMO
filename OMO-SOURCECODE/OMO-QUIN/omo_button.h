@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-/* A button already held at MCU startup is ignored until it is released. */
+/* An initially held button is timed, allowing a long press to boot on battery. */
 void omo_button_init(uint8_t initially_pressed);
 /* elapsed_ms is time since the previous periodic update. */
 void omo_button_update(uint8_t raw_pressed, uint16_t elapsed_ms);
