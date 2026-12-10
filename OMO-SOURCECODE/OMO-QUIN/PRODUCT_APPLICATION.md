@@ -35,19 +35,19 @@ RX is disabled because PA7 is committed to NTC_COM_ANA. Logs use the
 Events carry their values, e.g. `[I/USB] absent -> present`,
 `[I/APP] state RUN_USB -> SHUTDOWN`, `[I/FAN] 0% -> 80%`, `[I/CHARGER] no -> yes`.
 The status line uses words for on/off signals and decimal numbers:
-`[I/STAT] state=U usb=present button=released fan=80% fan_current=113mA(adc=9.2) imax=452mA chg=done vdd=4881mV ntc1=4095 ntc2=4095 ntc3=4095 loop=97/s cpu=7.9%`
+`[I/STAT] state=U mode=RUN_USB usb=present button=released fan=80% fan_current=113mA(adc=9.2) imax=452mA chg=done vdd=4881mV ntc1=4095 ntc2=4095 ntc3=4095 loop=97/s cpu=7.9%`
 `chg` comes straight from CHRG# and STDBY#: `yes` = CHRG# asserted (charging),
 `done` = STDBY# asserted (full), `no` = neither, `fault` = both read asserted.
 What the MSTP4056H means by both asserted is TBD (datasheet not checked);
 `fault` is a label only and triggers no action.
-`state` is the power source, display only: `U` = USB present, `B` = no USB
+`state` is the detected power source, display only: `U` = USB present, `B` = no USB
 and a battery pack present, `N` = neither (most likely programmer power on
 H5.4 VSYS_SW). A pack counts as present when any NTC raw value is below
 `OMO_NTC_OPEN_RAW` (4090): H1/H2/H3 pin 2 is pulled up by 10k from
 NTC_COM_ANA (VSYS_SW via Q1), so an empty socket reads full scale. Limits:
 an NTC colder than its curve allows, or a pack whose IP3036A protection has
 opened VBAT-, also reads near full scale and shows `N`. The NTC part value is
-not confirmed. App state names (BOOT/RUN_USB/...) remain in `[I/APP]` events.
+not confirmed. `mode` is the application state (BOOT/RUN_USB/RUN_BATTERY/SHUTDOWN).
 (NTC values are raw 12-bit ADC counts). TX is polled, so a full status line
 blocks the step for about 30 ms at 38400 baud; this shows up in `cpu`.
 
@@ -117,7 +117,8 @@ export is formally incorporated.
 - Button/app behavior currently reused from the existing modules: 100 ms
   debounce, 3 s long press, short press cycles stop/low/high, battery-mode long
   press requests shutdown, USB-mode long press stops the fan, and 10 s idle
-  requests shutdown. A 3 s long press in shutdown wakes to battery run mode.
+  requests shutdown. In software shutdown, a short press wakes into battery run
+  mode at the low fan setting; a 3 s long press wakes with the fan stopped.
   These timings/actions remain provisional pending product approval.
 - Fan PWM is open-loop at configured compare percentages 0/80/100. RPM is not
   inferred or closed-loop controlled.

@@ -37,6 +37,10 @@ void omo_app_step(uint8_t usb_present, uint8_t button_pressed,
         if (usb_present) {
             g_power_state = OMO_POWER_RUN_USB;
             g_idle_ms = 0u;
+        } else if (button_short_press) {
+            g_power_state = OMO_POWER_RUN_BATTERY;
+            g_fan_level = 1u;
+            g_idle_ms = 0u;
         } else if (button_long_press) {
             g_power_state = OMO_POWER_RUN_BATTERY;
             g_fan_level = 0u;

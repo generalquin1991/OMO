@@ -237,6 +237,8 @@ static void log_status(uint8_t with_perf, uint16_t loops_per_s,
     omo_log_begin('I', "STAT");
     omo_uart_write_text("state=");
     omo_uart_write_byte(power_source_letter());
+    omo_uart_write_text(" mode=");
+    omo_uart_write_text(power_state_name(omo_app_power_state()));
     omo_uart_write_text(" usb=");
     omo_uart_write_text(usb_name(g_omo_prev_usb_present));
     omo_uart_write_text(" button=");
