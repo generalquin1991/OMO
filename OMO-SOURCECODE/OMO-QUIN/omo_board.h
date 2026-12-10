@@ -3,6 +3,9 @@
 
 #include <stdint.h>
 
+/* Number of independently sampled battery thermistor inputs on this board. */
+#define OMO_NTC_COUNT 3u
+
 void omo_board_init(void);
 uint8_t omo_board_button_pressed(void);
 uint8_t omo_board_usb_present(void);
@@ -16,7 +19,7 @@ void omo_board_fan_set_level(uint8_t level);
  * 10 ms before reading. omo_board_ntc_read_raw() turns the bias off again.
  */
 void omo_board_ntc_bias_enable(void);
-void omo_board_ntc_read_raw(uint16_t raw[3]);
+void omo_board_ntc_read_raw(uint16_t raw[OMO_NTC_COUNT]);
 void omo_board_keep_power(uint8_t keep_on);
 uint16_t omo_board_adc_read_channel(uint8_t channel);
 uint16_t omo_board_vdd_read_mv(void);

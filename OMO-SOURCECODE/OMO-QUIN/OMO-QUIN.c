@@ -68,10 +68,6 @@ void pin_cfg(void)
 //parameters£ºÎÞ
 //returned value£ºÎÞ
 //===========================================================
-static omo_app_t g_omo_app;
-static omo_button_t g_omo_button;
-static omo_app_input_t g_omo_input;
-static omo_app_output_t g_omo_output;
 static uint16_t g_omo_ntc_raw[OMO_NTC_COUNT];
 static uint16_t g_omo_fan_current_ma;
 static uint16_t g_omo_fan_current_adc_x10;
@@ -244,8 +240,8 @@ static void log_status(uint8_t with_perf, uint16_t loops_per_s,
     omo_uart_write_text(" usb=");
     omo_uart_write_text(usb_name(g_omo_prev_usb_present));
     omo_uart_write_text(" button=");
-    omo_uart_write_text(button_name(g_omo_button.stable_pressed));
-    log_field(" fan=", fan_percent(g_omo_output.fan_level));
+    omo_uart_write_text(button_name(omo_button_stable_pressed()));
+    log_field(" fan=", fan_percent(omo_app_fan_level()));
     omo_uart_write_byte('%');
     log_field(" fan_current=", g_omo_fan_current_ma);
     omo_uart_write_text("mA(adc=");
@@ -280,21 +276,18 @@ static void application_init(void)
     /* After board/UART init: both clear INTCON, the tick sets GIE/PEIE. */
     omo_board_tick_init();
     OMO_LOGI("APP", "boot");
-    omo_app_init(&g_omo_app);
+    omo_app_init();
 
     /* Ignore any button already held during power-up until it is released. */
-    omo_button_init(&g_omo_button, omo_board_button_pressed());
-    g_omo_prev_button_pressed = g_omo_button.stable_pressed;
+    omo_button_init(omo_board_button_pressed());
+    g_omo_prev_button_pressed = omo_button_stable_pressed();
     initial_usb_present = omo_board_usb_present();
     g_omo_prev_usb_present = initial_usb_present;
     g_omo_prev_charging = omo_board_charger_charging();
     g_omo_prev_charge_done = omo_board_charger_done();
 
-    g_omo_input.usb_present = initial_usb_present;
-    g_omo_input.boot_complete = 1u;
-    g_omo_input.elapsed_ms = OMO_MAIN_LOOP_PERIOD_MS;
-    g_omo_input.ntc_sample_ready = 0u;
-    omo_app_step(&g_omo_app, &g_omo_input, &g_omo_output);
+    omo_app_step(initial_usb_present, omo_button_stable_pressed(), 0u, 0u,
+                 OMO_MAIN_LOOP_PERIOD_MS);
 
     omo_board_ntc_bias_enable();
     g_omo_loop_start_tick = omo_board_tick_read();
@@ -352,17 +345,17 @@ static void application_step(uint16_t elapsed_ms)
     uint8_t charge_done;
 
     usb_present = omo_board_usb_present();
-    omo_button_update(&g_omo_button, omo_board_button_pressed(), elapsed_ms);
-    if (g_omo_button.press_event) {
+    omo_button_update(omo_board_button_pressed(), elapsed_ms);
+    if (omo_button_press_event()) {
         OMO_LOGI("BUTTON", "pressed");
     }
-    if (g_omo_button.long_press) {
+    if (omo_button_long_press()) {
         OMO_LOGI("BUTTON", "long press");
     }
-    if (g_omo_button.stable_pressed != g_omo_prev_button_pressed) {
-        g_omo_prev_button_pressed = g_omo_button.stable_pressed;
+    if (omo_button_stable_pressed() != g_omo_prev_button_pressed) {
+        g_omo_prev_button_pressed = omo_button_stable_pressed();
         if (!g_omo_prev_button_pressed) {
-            if (g_omo_button.short_press) {
+            if (omo_button_short_press()) {
                 OMO_LOGI("BUTTON", "released (short press)");
             } else {
                 OMO_LOGI("BUTTON", "released");
@@ -374,13 +367,6 @@ static void application_step(uint16_t elapsed_ms)
                    usb_name(usb_present));
         g_omo_prev_usb_present = usb_present;
     }
-    g_omo_input.usb_present = usb_present;
-    g_omo_input.button_pressed = g_omo_button.stable_pressed;
-    g_omo_input.button_short_press = g_omo_button.short_press;
-    g_omo_input.button_long_press = g_omo_button.long_press;
-    g_omo_input.ntc_sample_ready = 0u;
-    g_omo_input.elapsed_ms = elapsed_ms;
-
     /* Raw NTC diagnostics only; temperature conversion and charge policy TBD. */
     /* Bias on one loop (>= 10 ms, 10 RC) before the read, then off again. */
     g_omo_ntc_sample_elapsed_ms += elapsed_ms;
@@ -396,23 +382,24 @@ static void application_step(uint16_t elapsed_ms)
     /* One conversion per loop spreads samples over fan ripple and PWM phase. */
     isense_push(omo_board_isense_sample_raw());
 
-    omo_app_step(&g_omo_app, &g_omo_input, &g_omo_output);
-    if (g_omo_output.power_state != g_omo_prev_power_state) {
+    omo_app_step(usb_present, omo_button_stable_pressed(),
+                 omo_button_short_press(), omo_button_long_press(), elapsed_ms);
+    if (omo_app_power_state() != g_omo_prev_power_state) {
         omo_log_begin('I', "APP");
         omo_uart_write_text("state ");
         omo_uart_write_text(power_state_name(g_omo_prev_power_state));
         omo_uart_write_text(" -> ");
-        omo_uart_write_text(power_state_name(g_omo_output.power_state));
+        omo_uart_write_text(power_state_name(omo_app_power_state()));
         omo_uart_write_crlf();
-        g_omo_prev_power_state = g_omo_output.power_state;
+        g_omo_prev_power_state = omo_app_power_state();
     }
-    if (g_omo_output.fan_level != g_omo_prev_fan_level) {
+    if (omo_app_fan_level() != g_omo_prev_fan_level) {
         omo_log_begin('I', "FAN");
         log_field("", fan_percent(g_omo_prev_fan_level));
-        log_field("% -> ", fan_percent(g_omo_output.fan_level));
+        log_field("% -> ", fan_percent(omo_app_fan_level()));
         omo_uart_write_byte('%');
         omo_uart_write_crlf();
-        g_omo_prev_fan_level = g_omo_output.fan_level;
+        g_omo_prev_fan_level = omo_app_fan_level();
     }
 
     charging = omo_board_charger_charging();
@@ -426,10 +413,10 @@ static void application_step(uint16_t elapsed_ms)
         g_omo_prev_charge_done = charge_done;
     }
 
-    omo_board_fan_set_level(g_omo_output.fan_level);
+    omo_board_fan_set_level(omo_app_fan_level());
     omo_board_led_set(charging, charge_done);
     /* Apply power hold last; battery shutdown is the only path that releases it. */
-    omo_board_keep_power(g_omo_output.keep_power_requested);
+    omo_board_keep_power(omo_app_keep_power());
 
     g_omo_stat_loops++;
     g_omo_stat_elapsed_ms += elapsed_ms;
