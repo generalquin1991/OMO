@@ -1,10 +1,7 @@
 #include "omo_app.h"
 
 #define OMO_IDLE_SHUTDOWN_MS 10000u
-
-static omo_power_state_t g_power_state;
-static uint8_t g_fan_level;
-static uint16_t g_idle_ms;
+#define OMO_NTC_SAMPLE_TIMEOUT_MS 2500u
 
 static uint16_t add_limited_time(uint16_t current, uint16_t elapsed_ms,
                                  uint16_t limit)
@@ -15,77 +12,102 @@ static uint16_t add_limited_time(uint16_t current, uint16_t elapsed_ms,
     return (uint16_t)(current + elapsed_ms);
 }
 
-void omo_app_init(void)
+static void publish_output(const omo_app_t *app, omo_app_output_t *output)
 {
-    g_power_state = OMO_POWER_BOOT;
-    g_fan_level = 0u;
-    g_idle_ms = 0u;
+    output->power_state = app->power_state;
+    output->fan_level = app->fan_level;
+    output->charger_enabled = app->charge_policy.charge_enabled;
+    output->keep_power_requested =
+        (app->power_state == OMO_POWER_SHUTDOWN) ? 0u : 1u;
 }
 
-void omo_app_step(uint8_t usb_present, uint8_t button_pressed,
-                  uint8_t button_short_press, uint8_t button_long_press,
-                  uint16_t elapsed_ms)
+void omo_app_init(omo_app_t *app)
 {
-    uint8_t user_activity = 0u;
+    app->power_state = OMO_POWER_BOOT;
+    app->fan_level = 0;
+    app->idle_ms = 0;
+    app->ntc_sample_age_ms = 0;
+    omo_charge_policy_init(&app->charge_policy);
+}
 
-    if (g_power_state == OMO_POWER_BOOT) {
-        if (usb_present) {
-            g_power_state = OMO_POWER_RUN_USB;
-        } else if (button_long_press) {
-            g_power_state = OMO_POWER_RUN_BATTERY;
-            g_fan_level = 0u;
-            g_idle_ms = 0u;
-        } else if (!button_pressed) {
-            g_power_state = OMO_POWER_SHUTDOWN;
+void omo_app_step(omo_app_t *app, const omo_app_input_t *input,
+                  omo_app_output_t *output)
+{
+    uint8_t user_activity = 0;
+
+    if (input->ntc_sample_ready) {
+        uint16_t sample_interval_ms = add_limited_time(
+            app->ntc_sample_age_ms, input->elapsed_ms,
+            OMO_NTC_SAMPLE_TIMEOUT_MS);
+        omo_charge_policy_update(&app->charge_policy, &input->ntc,
+                                 sample_interval_ms);
+        app->ntc_sample_age_ms = 0;
+    } else {
+        app->ntc_sample_age_ms = add_limited_time(
+            app->ntc_sample_age_ms, input->elapsed_ms,
+            OMO_NTC_SAMPLE_TIMEOUT_MS);
+        if (app->ntc_sample_age_ms >= OMO_NTC_SAMPLE_TIMEOUT_MS) {
+            omo_charge_policy_invalidate(&app->charge_policy);
         }
+    }
+
+    if (app->power_state == OMO_POWER_BOOT) {
+        if (input->boot_complete) {
+            app->power_state = input->usb_present ?
+                OMO_POWER_RUN_USB : OMO_POWER_RUN_BATTERY;
+        }
+        publish_output(app, output);
         return;
     }
 
-    if (g_power_state == OMO_POWER_SHUTDOWN) {
-        if (usb_present) {
-            g_power_state = OMO_POWER_RUN_USB;
-            g_idle_ms = 0u;
-        } else if (button_long_press) {
-            g_power_state = OMO_POWER_RUN_BATTERY;
-            g_fan_level = 0u;
-            g_idle_ms = 0u;
+    if (app->power_state == OMO_POWER_SHUTDOWN) {
+        if (input->usb_present) {
+            app->power_state = OMO_POWER_RUN_USB;
+            app->idle_ms = 0;
+        } else if (input->button_long_press) {
+            app->power_state = OMO_POWER_RUN_BATTERY;
+            app->fan_level = 0;
+            app->idle_ms = 0;
         }
+        publish_output(app, output);
         return;
     }
 
-    g_power_state = usb_present ? OMO_POWER_RUN_USB : OMO_POWER_RUN_BATTERY;
+    app->power_state = input->usb_present ?
+        OMO_POWER_RUN_USB : OMO_POWER_RUN_BATTERY;
 
-    if (button_short_press) {
-        g_fan_level++;
-        if (g_fan_level > 2u) {
-            g_fan_level = 0u;
+    if (input->button_short_press) {
+        app->fan_level++;
+        if (app->fan_level > 2u) {
+            app->fan_level = 0;
         }
-        user_activity = 1u;
+        user_activity = 1;
     }
 
-    if (button_long_press) {
-        user_activity = 1u;
-        if (usb_present) {
-            g_fan_level = 0u;
+    if (input->button_long_press) {
+        user_activity = 1;
+        if (input->usb_present) {
+            app->fan_level = 0;
         } else {
-            g_power_state = OMO_POWER_SHUTDOWN;
-            g_fan_level = 0u;
-            g_idle_ms = 0u;
+            app->power_state = OMO_POWER_SHUTDOWN;
+            app->fan_level = 0;
+            app->idle_ms = 0;
+            publish_output(app, output);
             return;
         }
     }
 
-    if (usb_present || g_fan_level != 0u || button_pressed || user_activity) {
-        g_idle_ms = 0u;
+    if (input->usb_present || app->fan_level != 0u ||
+        input->button_pressed || user_activity) {
+        app->idle_ms = 0;
     } else {
-        g_idle_ms = add_limited_time(g_idle_ms, elapsed_ms, OMO_IDLE_SHUTDOWN_MS);
-        if (g_idle_ms >= OMO_IDLE_SHUTDOWN_MS) {
-            g_power_state = OMO_POWER_SHUTDOWN;
-            g_fan_level = 0u;
+        app->idle_ms = add_limited_time(app->idle_ms, input->elapsed_ms,
+                                        OMO_IDLE_SHUTDOWN_MS);
+        if (app->idle_ms >= OMO_IDLE_SHUTDOWN_MS) {
+            app->power_state = OMO_POWER_SHUTDOWN;
+            app->fan_level = 0;
         }
     }
-}
 
-omo_power_state_t omo_app_power_state(void) { return g_power_state; }
-uint8_t omo_app_fan_level(void) { return g_fan_level; }
-uint8_t omo_app_keep_power(void) { return g_power_state != OMO_POWER_SHUTDOWN; }
+    publish_output(app, output);
+}

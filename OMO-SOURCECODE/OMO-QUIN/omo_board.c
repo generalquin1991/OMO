@@ -11,6 +11,9 @@ static void delay_us(uint16_t time)
     }
 }
 
+/* Current PWM compare for the fan soft-start ramp. */
+static uint16_t g_fan_compare;
+
 /* Owned by the TIM4 ISR; main code reads it through the tick/time API. */
 static volatile uint16_t g_omo_tick;
 /* Cleared by any ADC read that changes channel/reference away from ISENSE. */
@@ -75,7 +78,8 @@ void omo_board_fan_pwm_init(void)
 {
     PCKEN |= 0B00000100;
     TRISA &= 0B11011111;
-    /* TIM2 clock source: HIRC/2. */
+    /* TIM2 clock source: T2CKSRC[2:0]=011 -> HIRC x2 = 32 MHz (per FT61F145
+     * datasheet 11.2.1.1 and the official FT61F14x_TIM2_PWM example). */
     TCKSRC = 0B00110000;
     CKOCON = 0B00100000;
 
@@ -90,10 +94,13 @@ void omo_board_fan_pwm_init(void)
     TIM2CCER2 = 0B00000000;
     TIM2CNTRH = 0;
     TIM2CNTRL = 0;
+    /* Prescaler: fCK_CNT = 32 MHz / 2^PSC. PSC=5 -> 1 MHz, ARR=999 -> 1 kHz. */
+    TIM2PSCR = OMO_FAN_TIM2_PSC;
     TIM2ARRH = (OMO_FAN_PWM_PERIOD_TICKS - 1u) >> 8;
     TIM2ARRL = (OMO_FAN_PWM_PERIOD_TICKS - 1u) & 0x00FFu;
     TIM2CCR1H = 0;
     TIM2CCR1L = 0;
+    g_fan_compare = 0;
     TIM2EGR = 0B00000001;
     /* Auto-reload preload enabled; start the up-counting timer. */
     TIM2CR1 = 0B10000101;
@@ -101,17 +108,30 @@ void omo_board_fan_pwm_init(void)
 
 void omo_board_fan_set_level(uint8_t level)
 {
-    uint16_t compare;
+    uint16_t target;
+    uint16_t step;
 
     if (level == 0u) {
-        compare = OMO_FAN_PWM_PERIOD_TICKS * OMO_FAN_OFF_PERCENT / 100u;
+        target = (uint16_t)(OMO_FAN_PWM_PERIOD_TICKS / 100u) * OMO_FAN_OFF_PERCENT;
     } else if (level == 1u) {
-        compare = OMO_FAN_PWM_PERIOD_TICKS * OMO_FAN_LOW_PERCENT / 100u;
+        target = (uint16_t)(OMO_FAN_PWM_PERIOD_TICKS / 100u) * OMO_FAN_LOW_PERCENT;
     } else {
-        compare = OMO_FAN_PWM_PERIOD_TICKS * OMO_FAN_HIGH_PERCENT / 100u;
+        target = (uint16_t)(OMO_FAN_PWM_PERIOD_TICKS / 100u) * OMO_FAN_HIGH_PERCENT;
     }
-    TIM2CCR1H = compare >> 8;
-    TIM2CCR1L = compare & 0x00FFu;
+
+    /* Called once per 10 ms main loop. Ramp up gently to limit inrush
+     * current through the 5V boost; ramp down immediately on stop/downshift. */
+    step = (uint16_t)(OMO_FAN_PWM_PERIOD_TICKS / 100u) * OMO_FAN_SOFT_START_STEP_PERCENT;
+    if (g_fan_compare < target) {
+        g_fan_compare += step;
+        if (g_fan_compare > target) {
+            g_fan_compare = target;
+        }
+    } else {
+        g_fan_compare = target;
+    }
+    TIM2CCR1H = g_fan_compare >> 8;
+    TIM2CCR1L = g_fan_compare & 0x00FFu;
 }
 
 #if OMO_ADC_VREF_MV != 2000u || OMO_ADC_VDD_DIVISOR != 4u
