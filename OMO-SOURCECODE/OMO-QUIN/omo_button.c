@@ -1,7 +1,7 @@
 #include "omo_button.h"
 
 #define OMO_BUTTON_DEBOUNCE_MS 100u
-#define OMO_BUTTON_LONG_PRESS_MS 3000u
+#define OMO_BUTTON_LONG_PRESS_MS 5000u
 
 static uint16_t add_limited(uint16_t value, uint16_t increment, uint16_t limit)
 {

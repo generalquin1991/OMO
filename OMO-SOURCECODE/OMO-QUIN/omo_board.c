@@ -55,23 +55,7 @@ void omo_board_init(void)
     /* ANSELA selects ADC channel numbers across ports. */
     ANSELA |= 0B00110111; /* AN0/1/2/4/5: NTC1/3/2/common, ISENSE. */
 
-    omo_board_led_set(0u, 0u);
     set_charger_enabled(1u);
-}
-
-void omo_board_led_set(uint8_t red_on, uint8_t green_on)
-{
-    if (red_on) {
-        PORTA |= 0B00000001;
-    } else {
-        PORTA &= 0B11111110;
-    }
-
-    if (green_on) {
-        PORTA |= 0B00000010;
-    } else {
-        PORTA &= 0B11111101;
-    }
 }
 
 void omo_board_fan_pwm_init(void)
@@ -94,7 +78,7 @@ void omo_board_fan_pwm_init(void)
     TIM2CCER2 = 0B00000000;
     TIM2CNTRH = 0;
     TIM2CNTRL = 0;
-    /* Prescaler: fCK_CNT = 32 MHz / 2^PSC. PSC=5 -> 1 MHz, ARR=999 -> 1 kHz. */
+    /* Prescaler: fCK_CNT = 32 MHz / 2^PSC. PSC=2 -> 8 MHz, ARR=399 -> 20 kHz. */
     TIM2PSCR = OMO_FAN_TIM2_PSC;
     TIM2ARRH = (OMO_FAN_PWM_PERIOD_TICKS - 1u) >> 8;
     TIM2ARRL = (OMO_FAN_PWM_PERIOD_TICKS - 1u) & 0x00FFu;
@@ -109,7 +93,6 @@ void omo_board_fan_pwm_init(void)
 void omo_board_fan_set_level(uint8_t level)
 {
     uint16_t target;
-    uint16_t step;
 
     if (level == 0u) {
         target = (uint16_t)(OMO_FAN_PWM_PERIOD_TICKS / 100u) * OMO_FAN_OFF_PERCENT;
@@ -119,17 +102,8 @@ void omo_board_fan_set_level(uint8_t level)
         target = (uint16_t)(OMO_FAN_PWM_PERIOD_TICKS / 100u) * OMO_FAN_HIGH_PERCENT;
     }
 
-    /* Called once per 10 ms main loop. Ramp up gently to limit inrush
-     * current through the 5V boost; ramp down immediately on stop/downshift. */
-    step = (uint16_t)(OMO_FAN_PWM_PERIOD_TICKS / 100u) * OMO_FAN_SOFT_START_STEP_PERCENT;
-    if (g_fan_compare < target) {
-        g_fan_compare += step;
-        if (g_fan_compare > target) {
-            g_fan_compare = target;
-        }
-    } else {
-        g_fan_compare = target;
-    }
+    /* No soft start: apply the target duty immediately. */
+    g_fan_compare = target;
     TIM2CCR1H = g_fan_compare >> 8;
     TIM2CCR1L = g_fan_compare & 0x00FFu;
 }
@@ -210,7 +184,7 @@ void omo_board_ntc_bias_enable(void)
     PORTB &= 0B11011111;
 }
 
-void omo_board_ntc_read_raw(uint16_t raw[3])
+void omo_board_ntc_read_raw(uint16_t *raw)
 {
     raw[0] = omo_board_adc_read_channel(0u); /* NTC1 / PB1 / AN0 */
     raw[1] = omo_board_adc_read_channel(2u); /* NTC2 / PA4 / AN2 */

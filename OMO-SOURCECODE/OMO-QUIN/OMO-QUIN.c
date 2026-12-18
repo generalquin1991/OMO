@@ -475,14 +475,7 @@ static void application_step(uint16_t elapsed_ms)
                    g_omo_batt_low ? "low" : "normal");
         g_omo_prev_batt_low = g_omo_batt_low;
     }
-    if (g_omo_output.power_state == OMO_POWER_SHUTDOWN) {
-        /* Powered off: both indicators off. */
-        omo_board_led_set(0u, 0u);
-    } else {
-        /* Green stays on while powered; red adds on low battery. */
-        omo_board_led_set(g_omo_batt_low, 1u);
-    }
-    /* Apply power hold last; battery shutdown is the only path that releases it. */
+    /* Power is held for the whole session; "off" only stops the fan. */
     omo_board_keep_power(g_omo_output.keep_power_requested);
 
     g_omo_stat_loops++;

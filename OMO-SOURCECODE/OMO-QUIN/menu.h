@@ -29,15 +29,13 @@
 
 /* Open-loop fan command: stop, low, high. Values are compare percentages. */
 /* TIM2 clock = HIRC x2 = 32 MHz (TCKSRC=0x30). Prescaler divides it down:
- * TIM2PSCR=5 -> fCK_CNT = 32 MHz / 2^5 = 1 MHz. With ARR = 1000-1 the PWM
- * carrier is exactly 1 kHz, and 1 percent = 10 ticks. */
-#define OMO_FAN_TIM2_PSC 5u /* TIM2 prescaler: 32 MHz / 32 = 1 MHz. */
-#define OMO_FAN_PWM_PERIOD_TICKS 1000u
+ * TIM2PSCR=2 -> fCK_CNT = 32 MHz / 2^2 = 8 MHz. With ARR = 400-1 the PWM
+ * carrier is exactly 20 kHz, and 1 percent = 4 ticks. */
+#define OMO_FAN_TIM2_PSC 2u /* TIM2 prescaler: 32 MHz / 4 = 8 MHz. */
+#define OMO_FAN_PWM_PERIOD_TICKS 400u
 #define OMO_FAN_OFF_PERCENT 0u
-#define OMO_FAN_LOW_PERCENT 80u
-#define OMO_FAN_HIGH_PERCENT 100u
-/* Soft start: duty ramp per 10 ms main loop. 2% => 0->100% in ~500 ms. */
-#define OMO_FAN_SOFT_START_STEP_PERCENT 2u
+#define OMO_FAN_LOW_PERCENT 79u
+#define OMO_FAN_HIGH_PERCENT 89u
 
 /* Battery-low indication. In battery mode VDD tracks VBAT through Q2. */
 /* VDD is sampled once per OMO_NTC_DIAGNOSTIC_PERIOD_MS (currently 1 s). */

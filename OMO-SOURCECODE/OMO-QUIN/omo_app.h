@@ -36,6 +36,9 @@ typedef struct {
 typedef struct {
     omo_power_state_t power_state;
     uint8_t fan_level;
+    uint8_t charge_entered;
+    uint8_t charge_auto_on;
+    uint8_t prev_usb_present;
     uint16_t idle_ms;
     uint16_t ntc_sample_age_ms;
     omo_charge_policy_t charge_policy;
